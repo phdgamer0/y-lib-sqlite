@@ -1,0 +1,281 @@
+.TH SQLITE 3 "" "y--" "y-- library"
+.SH NAME
+Sqlite \- SQLite databases: Database, Statement and Transaction objects.
+.SH SYNOPSIS
+import Sqlite
+.SH FUNCTION
+.B Sqlite.version() \-> str
+.PP
+The version of the SQLite library, e.g. '3.55.0'.
+.SH FUNCTION
+.B Sqlite.version_number() \-> int
+.PP
+The SQLite version as one number (3055000).
+.SH FUNCTION
+.B Sqlite.is_complete(sql: str) \-> bool
+.PP
+True when the text ends with a finished statement (a semicolon outside quotes and triggers).
+.SH ENUM
+.B Sqlite.OpenFlag
+.PP
+Flags for Database(path, ...): list the ones you want. Without any: READ_WRITE and CREATE. Members: READ_ONLY = 1, READ_WRITE = 2, CREATE = 4, URI = 64, MEMORY = 128, NO_MUTEX = 32768, FULL_MUTEX = 65536, NO_FOLLOW = 16777216
+.SH ENUM
+.B Sqlite.TransactionMode
+.PP
+How a transaction takes its lock (Database.begin). Members: DEFERRED = 0, IMMEDIATE = 1, EXCLUSIVE = 2
+.SH ENUM
+.B Sqlite.ColumnType
+.PP
+SQLite's storage class of a value (Statement.column_type). Members: INTEGER = 1, FLOAT = 2, TEXT = 3, BLOB = 4, NULL = 5
+.SH ENUM
+.B Sqlite.ErrorCode
+.PP
+SQLite's primary result codes (Database.error_code() and 256). Members: OK = 0, ERROR = 1, PERM = 3, ABORT = 4, BUSY = 5, LOCKED = 6, NOMEM = 7, READONLY = 8, INTERRUPT = 9, IOERR = 10, CORRUPT = 11, FULL = 13, CANTOPEN = 14, CONSTRAINT = 19, MISMATCH = 20, MISUSE = 21, RANGE = 25, NOTADB = 26
+.SH CLASS
+.B Sqlite.Database
+.PP
+A connection to a database file or to memory (':memory:'). It closes itself when the last reference goes. Closing it finalizes its statements and rolls back an open transaction. Owns a resource: released by close(), by `delete`, or when the last reference dies.
+.SH CONSTRUCTOR
+.B Sqlite.Database(path: str, *flags: OpenFlag) \-> Database
+.PP
+Open (or create) the database at path; ':memory:' is a private database in memory, '' a temporary one on disk.
+.SH METHOD
+.B Database.close() \-> None
+.PP
+Release the resource now. Safe to call twice.
+.SH METHOD
+.B Database.closed() \-> bool
+.PP
+True once the resource was released.
+.SH METHOD
+.B Database.execute(sql: str, params?: list[int | float | str | bytes | bool | None] | dict[str, int | float | str | bytes | bool | None]) \-> int
+.PP
+Run one statement (rows it returns are dropped); the number of rows it changed. Parameters: a list for ?, ?1 or a dict for :name, @name, $name.
+.SH METHOD
+.B Database.query(sql: str, params?: list[int | float | str | bytes | bool | None] | dict[str, int | float | str | bytes | bool | None]) \-> list[dict[str, int | float | str | bytes | None]]
+.PP
+Run one statement and return all its rows, each a dict of column name to value (int, float, str, bytes or None).
+.SH METHOD
+.B Database.query_row(sql: str, params?: list[int | float | str | bytes | bool | None] | dict[str, int | float | str | bytes | bool | None]) \-> dict[str, int | float | str | bytes | None] | None
+.PP
+The first row of the result as a dict, or None when there is none.
+.SH METHOD
+.B Database.scalar(sql: str, params?: list[int | float | str | bytes | bool | None] | dict[str, int | float | str | bytes | bool | None]) \-> int | float | str | bytes | None
+.PP
+The first column of the first row; None when there is no row.
+.SH METHOD
+.B Database.scalar_int(sql: str, params?: list[int | float | str | bytes | bool | None] | dict[str, int | float | str | bytes | bool | None]) \-> int
+.PP
+Like scalar, but typed (an int is accepted for float only): TypeError for another kind of value, ValueError for no row or a NULL.
+.SH METHOD
+.B Database.scalar_float(sql: str, params?: list[int | float | str | bytes | bool | None] | dict[str, int | float | str | bytes | bool | None]) \-> float
+.PP
+Like scalar, but typed (an int is accepted for float only): TypeError for another kind of value, ValueError for no row or a NULL.
+.SH METHOD
+.B Database.scalar_str(sql: str, params?: list[int | float | str | bytes | bool | None] | dict[str, int | float | str | bytes | bool | None]) \-> str
+.PP
+Like scalar, but typed (an int is accepted for float only): TypeError for another kind of value, ValueError for no row or a NULL.
+.SH METHOD
+.B Database.execute_script(sql: str) \-> None
+.PP
+Run several statements separated by semicolons. No parameters, no results.
+.SH METHOD
+.B Database.prepare(sql: str) \-> Statement
+.PP
+Compile one statement to run many times.
+.SH METHOD
+.B Database.begin(mode?: TransactionMode) \-> Transaction
+.PP
+Start a transaction (DEFERRED unless given). It rolls back unless you commit it.
+.SH METHOD
+.B Database.in_transaction() \-> bool
+.PP
+True while a transaction is open on the connection.
+.SH METHOD
+.B Database.last_insert_rowid() \-> int
+.PP
+The rowid of the latest successful INSERT.
+.SH METHOD
+.B Database.changes() \-> int
+.PP
+Rows changed by the latest INSERT, UPDATE or DELETE.
+.SH METHOD
+.B Database.total_changes() \-> int
+.PP
+Rows changed since the connection was opened.
+.SH METHOD
+.B Database.error_code() \-> int
+.PP
+The extended result code of the latest failed call on this connection (0 when none).
+.SH METHOD
+.B Database.error_message() \-> str
+.PP
+SQLite's message for the latest failed call ('not an error' when none).
+.SH METHOD
+.B Database.busy_timeout(ms: int) \-> None
+.PP
+Wait up to ms milliseconds for a lock before a call fails with TimeoutError (0: do not wait).
+.SH METHOD
+.B Database.interrupt() \-> None
+.PP
+Make a running statement of this connection stop with an error.
+.SH METHOD
+.B Database.is_readonly() \-> bool
+.PP
+True when the main database was opened read\-only.
+.SH METHOD
+.B Database.tables() \-> list[str]
+.PP
+The names of the tables, sorted.
+.SH METHOD
+.B Database.backup(path: str) \-> None
+.PP
+Copy the whole database into the file at path (replaced), while it is in use.
+.SH CLASS
+.B Sqlite.Statement
+.PP
+A prepared statement. Bind values, then step through the rows or run it with execute/query. It is closed with its Database. Owns a resource: released by close(), by `delete`, or when the last reference dies.
+.SH CONSTRUCTOR
+.B Sqlite.Statement() \-> Statement
+.PP
+A Statement comes from Database.prepare(sql).
+.SH METHOD
+.B Statement.close() \-> None
+.PP
+Release the resource now. Safe to call twice.
+.SH METHOD
+.B Statement.closed() \-> bool
+.PP
+True once the resource was released.
+.SH METHOD
+.B Statement.bind(params: list[int | float | str | bytes | bool | None] | dict[str, int | float | str | bytes | bool | None]) \-> None
+.PP
+Set the parameters (a list for ?, a dict for :name) and rewind the statement.
+.SH METHOD
+.B Statement.bind_int(param: int | str, value: int) \-> None
+.PP
+Bind an integer to one parameter and rewind the statement; the other parameters keep their values.
+.SH METHOD
+.B Statement.bind_float(param: int | str, value: float) \-> None
+.PP
+Bind a float to one parameter and rewind the statement; the other parameters keep their values.
+.SH METHOD
+.B Statement.bind_str(param: int | str, value: str) \-> None
+.PP
+Bind text to one parameter and rewind the statement; the other parameters keep their values.
+.SH METHOD
+.B Statement.bind_bytes(param: int | str, value: bytes) \-> None
+.PP
+Bind a blob to one parameter and rewind the statement; the other parameters keep their values.
+.SH METHOD
+.B Statement.bind_null(param: int | str) \-> None
+.PP
+Bind NULL to one parameter and rewind the statement; the other parameters keep their values.
+.SH METHOD
+.B Statement.step() \-> bool
+.PP
+Move to the next row: true when there is one (read it with row(), values() or column()), false when the statement is done.
+.SH METHOD
+.B Statement.row() \-> dict[str, int | float | str | bytes | None]
+.PP
+The current row as a dict.
+.SH METHOD
+.B Statement.values() \-> list[int | float | str | bytes | None]
+.PP
+The current row as a list.
+.SH METHOD
+.B Statement.column(index: int) \-> int | float | str | bytes | None
+.PP
+One value of the current row.
+.SH METHOD
+.B Statement.get_int(column: int | str) \-> int
+.PP
+The column of the current row (index or name) as an integer. A NULL raises ValueError: test is_null first.
+.SH METHOD
+.B Statement.get_float(column: int | str) \-> float
+.PP
+The column of the current row (index or name) as a float. A NULL raises ValueError: test is_null first.
+.SH METHOD
+.B Statement.get_str(column: int | str) \-> str
+.PP
+The column of the current row (index or name) as text. A NULL raises ValueError: test is_null first.
+.SH METHOD
+.B Statement.get_bytes(column: int | str) \-> bytes
+.PP
+The column of the current row (index or name) as a blob. A NULL raises ValueError: test is_null first.
+.SH METHOD
+.B Statement.is_null(column: int | str) \-> bool
+.PP
+True when the column of the current row is NULL.
+.SH METHOD
+.B Statement.column_type(index: int) \-> ColumnType
+.PP
+The storage class of a value of the current row.
+.SH METHOD
+.B Statement.column_names() \-> list[str]
+.PP
+The names of the result columns.
+.SH METHOD
+.B Statement.parameter_count() \-> int
+.PP
+How many parameters the statement takes.
+.SH METHOD
+.B Statement.parameter_names() \-> list[str]
+.PP
+The names of the parameters in order ('?' for an unnamed one).
+.SH METHOD
+.B Statement.sql() \-> str
+.PP
+The SQL text the statement was made from.
+.SH METHOD
+.B Statement.reset() \-> None
+.PP
+Rewind to before the first row; the parameters stay.
+.SH METHOD
+.B Statement.execute(params?: list[int | float | str | bytes | bool | None] | dict[str, int | float | str | bytes | bool | None]) \-> int
+.PP
+Bind the parameters (when given; else the bound ones stay), run the statement to its end, return the rows it changed.
+.SH METHOD
+.B Statement.query(params?: list[int | float | str | bytes | bool | None] | dict[str, int | float | str | bytes | bool | None]) \-> list[dict[str, int | float | str | bytes | None]]
+.PP
+Bind the parameters and return all rows as dicts.
+.SH CLASS
+.B Sqlite.Transaction
+.PP
+An open transaction. Commit it; one that is not committed rolls back when the object goes (or on close()). Owns a resource: released by close(), by `delete`, or when the last reference dies.
+.SH CONSTRUCTOR
+.B Sqlite.Transaction() \-> Transaction
+.PP
+A Transaction comes from Database.begin().
+.SH METHOD
+.B Transaction.close() \-> None
+.PP
+Release the resource now. Safe to call twice.
+.SH METHOD
+.B Transaction.closed() \-> bool
+.PP
+True once the resource was released.
+.SH METHOD
+.B Transaction.commit() \-> None
+.PP
+Make the changes permanent. If SQLite refuses (a deferred constraint, a lock), the transaction stays open and an error is raised.
+.SH METHOD
+.B Transaction.rollback() \-> None
+.PP
+Undo the changes.
+.SH METHOD
+.B Transaction.is_active() \-> bool
+.PP
+True until committed or rolled back.
+.SH METHOD
+.B Transaction.execute(sql: str, params?: list[int | float | str | bytes | bool | None] | dict[str, int | float | str | bytes | bool | None]) \-> int
+.PP
+Database.execute inside this transaction.
+.SH METHOD
+.B Transaction.query(sql: str, params?: list[int | float | str | bytes | bool | None] | dict[str, int | float | str | bytes | bool | None]) \-> list[dict[str, int | float | str | bytes | None]]
+.PP
+Database.query inside this transaction.
+.SH METHOD
+.B Transaction.scalar(sql: str, params?: list[int | float | str | bytes | bool | None] | dict[str, int | float | str | bytes | bool | None]) \-> int | float | str | bytes | None
+.PP
+Database.scalar inside this transaction.

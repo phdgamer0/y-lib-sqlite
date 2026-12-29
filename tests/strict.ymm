@@ -1,0 +1,81 @@
+#mode=strict
+import Sqlite
+
+define function add_person(const db: Sqlite.Database, const name: str, const age: int) -> int: {
+   return db.execute("INSERT INTO person (name, age) VALUES (?, ?)", [name, age])
+}
+
+define function transfer(const db: Sqlite.Database, const fail: bool) -> None: {
+   let const tx: Sqlite.Transaction = db.begin(Sqlite.TransactionMode.IMMEDIATE)
+   tx.execute("UPDATE acct SET bal = bal - 10 WHERE id = 1")
+   tx.execute("UPDATE acct SET bal = bal + 10 WHERE id = 2")
+   if fail: { throw ValueError("abort transfer") }
+   tx.commit()
+}
+
+define function main() -> None: {
+   let const db := Sqlite.Database(":memory:")
+   db.execute_script("CREATE TABLE person (id INTEGER PRIMARY KEY, name TEXT UNIQUE, age INTEGER, pic BLOB); CREATE TABLE acct (id INTEGER, bal INTEGER); INSERT INTO acct VALUES (1, 100), (2, 50);")
+   println(db.execute("UPDATE acct SET bal = bal WHERE id = :id AND bal > :min", {"id": 1, "min": 0}), add_person(db, "Ann", 30), add_person(db, "Bob", 41), db.last_insert_rowid())
+   let const q: Sqlite.Statement = db.prepare("SELECT id, name, age, pic FROM person ORDER BY id")
+   while q.step() do: {
+      println(q.get_int("id"), q.get_str("name"), q.get_int(2), q.is_null("pic"))
+   }
+   println(db.scalar_int("SELECT count(*) FROM person"), db.scalar_float("SELECT 2.5"), db.scalar_str("SELECT name FROM person WHERE age > ?", [35]), db.scalar_float("SELECT 3"))
+   try: {
+      println(db.scalar_int("SELECT NULL"))
+   } catch ValueError as e do: {
+      println("ValueError:", e.message)
+   }
+   try: {
+      println(db.scalar_int("SELECT 'x'"))
+   } catch TypeError as e do: {
+      println("TypeError:", e.message)
+   }
+   let const pic: bytes = bytes([1, 2, 3])
+   let const up: Sqlite.Statement = db.prepare("UPDATE person SET pic = :pic, age = ?2 WHERE id = ?3")
+   up.bind_bytes(":pic", pic)
+   up.bind_int(1, 31)
+   up.bind_int(2, 1)
+   println(up.execute())
+   up.bind_null(":pic")
+   up.bind_str(1, "x")
+   try: {
+      up.bind_int(7, 1)
+   } catch IndexError as e do: {
+      println("IndexError:", e.message)
+   }
+   try: {
+      up.bind_int(":nope", 1)
+   } catch KeyError as e do: {
+      println("KeyError:", e.message)
+   }
+   up.close()
+   let const pq: Sqlite.Statement = db.prepare("SELECT pic FROM person WHERE id = 1")
+   if pq.step(): { println(pq.get_bytes("pic"), length(pq.get_bytes(0))) }
+   pq.close()
+
+   let const st: Sqlite.Statement = db.prepare("SELECT name, age FROM person WHERE age >= ? ORDER BY age")
+   st.bind([30])
+   while st.step() do: {
+      println(st.column_names(), st.get_str(0), st.column_type(1) === Sqlite.ColumnType.INTEGER)
+   }
+   println(st.parameter_count(), st.sql())
+
+   transfer(db, false)
+   println(db.scalar_int("SELECT bal FROM acct WHERE id = 1"), db.scalar_int("SELECT bal FROM acct WHERE id = 2"))
+   try: {
+      transfer(db, true)
+   } catch ValueError as e do: {
+      println("ValueError:", e.message, db.in_transaction())
+   }
+   println(db.scalar_int("SELECT bal FROM acct WHERE id = 1"), db.scalar_int("SELECT bal FROM acct WHERE id = 2"))
+   try: {
+      add_person(db, "Ann", 1)
+   } catch ValueError as e do: {
+      println(e.message, db.error_code() === 2067)
+   }
+   let const f: Sqlite.Database = Sqlite.Database(":memory:", Sqlite.OpenFlag.READ_WRITE, Sqlite.OpenFlag.CREATE)
+   f.close()
+   println(f.closed(), length(Sqlite.version()) > 0)
+}

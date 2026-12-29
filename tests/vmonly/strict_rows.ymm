@@ -1,0 +1,48 @@
+#mode=strict
+import Sqlite
+
+define function add_person(const db: Sqlite.Database, const name: str, const age: int) -> int: {
+   return db.execute("INSERT INTO person (name, age) VALUES (?, ?)", [name, age])
+}
+
+define function transfer(const db: Sqlite.Database, const fail: bool) -> None: {
+   let const tx: Sqlite.Transaction = db.begin(Sqlite.TransactionMode.IMMEDIATE)
+   tx.execute("UPDATE acct SET bal = bal - 10 WHERE id = 1")
+   tx.execute("UPDATE acct SET bal = bal + 10 WHERE id = 2")
+   if fail: { throw ValueError("abort transfer") }
+   tx.commit()
+}
+
+define function main() -> None: {
+   let const db := Sqlite.Database(":memory:")
+   db.execute_script("CREATE TABLE person (id INTEGER PRIMARY KEY, name TEXT UNIQUE, age INTEGER, pic BLOB); CREATE TABLE acct (id INTEGER, bal INTEGER); INSERT INTO acct VALUES (1, 100), (2, 50);")
+   println(db.execute("UPDATE acct SET bal = bal WHERE id = :id AND bal > :min", {"id": 1, "min": 0}), add_person(db, "Ann", 30), add_person(db, "Bob", 41), db.last_insert_rowid())
+   let const rows := db.query("SELECT id, name, age FROM person ORDER BY id")
+   for const r in rows do: { println(r["id"], r["name"], r["age"]) }
+   let const one: dict[str, int | float | str | bytes | None] | None = db.query_row("SELECT name FROM person WHERE age > ?", [35])
+   if one is dict as const d: { println(d["name"]) }
+   println(db.query_row("SELECT name FROM person WHERE age > ?", [99]) is None, db.scalar("SELECT 2.5"))
+   let const st: Sqlite.Statement = db.prepare("SELECT name, age FROM person WHERE age >= ? ORDER BY age")
+   st.bind([30])
+   while st.step() do: {
+      println(st.column_names(), length(st.values()), st.column(0), st.column_type(1) === Sqlite.ColumnType.INTEGER)
+   }
+   println(length(st.query([40])), st.parameter_count())
+
+   transfer(db, false)
+   println(db.query("SELECT bal FROM acct ORDER BY id"))
+   try: {
+      transfer(db, true)
+   } catch ValueError as e do: {
+      println("ValueError:", e.message, db.in_transaction())
+   }
+   println(db.query("SELECT bal FROM acct ORDER BY id"))
+   try: {
+      add_person(db, "Ann", 1)
+   } catch ValueError as e do: {
+      println(e.message, db.error_code() === 2067)
+   }
+   let const f: Sqlite.Database = Sqlite.Database(":memory:", Sqlite.OpenFlag.READ_WRITE, Sqlite.OpenFlag.CREATE)
+   f.close()
+   println(f.closed(), length(Sqlite.version()) > 0)
+}

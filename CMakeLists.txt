@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.16)
+project(y-lib-sqlite CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+find_package(SQLite3 3.35 REQUIRED)
+# y-- source tree to compile against; yenv passes its installed toolchain
+set(YLANG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../y---lang" CACHE PATH "y-- source directory")
+set(YLIB_KIT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../y-lib-kit" CACHE PATH "folder of ymmlib.hpp")
+add_library(y-sqlite SHARED module.cpp)
+# symbols come from the ymm process at load time
+if(APPLE)
+    target_link_options(y-sqlite PRIVATE -undefined dynamic_lookup)
+endif()
+# headers of others are system includes: only our own code is held to -Wall -Wextra
+target_include_directories(y-sqlite SYSTEM PRIVATE ${YLANG_DIR}/include ${YLANG_DIR}/include/ylang ${YLANG_DIR}/src ${YLIB_KIT_DIR})
+target_link_libraries(y-sqlite PRIVATE SQLite::SQLite3)
+if(NOT MSVC)
+    target_compile_options(y-sqlite PRIVATE -Wall -Wextra)
+endif()

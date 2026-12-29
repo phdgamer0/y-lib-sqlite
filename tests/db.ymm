@@ -1,0 +1,147 @@
+import Sqlite
+import Os
+
+define function main(): {
+    println("version ok:", Sqlite.version_number() >= 3035000, Sqlite.is_complete("select 1;"), Sqlite.is_complete("select 1"))
+    let db = Sqlite.Database(":memory:")
+    println(db.path, db.in_transaction(), db.tables())
+    db.execute_script("CREATE TABLE person (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, age INTEGER, score REAL, photo BLOB); CREATE TABLE log (msg TEXT);")
+    println("tables:", db.tables())
+    println("insert:", db.execute("INSERT INTO person (name, age, score) VALUES (?, ?, ?)", ["Ann", 31, 4.5]), db.last_insert_rowid())
+    println("named:", db.execute("INSERT INTO person (name, age, score, photo) VALUES (:n, :a, :s, :p)", {"n": "Bob", "a": 25, "s": 3.25, "p": db.scalar("SELECT x'000102ff'")}), db.last_insert_rowid())
+    println("named with prefix:", db.execute("INSERT INTO person (name, age) VALUES (@n, $a)", {"@n": "Cy", "a": None}), db.changes(), db.total_changes())
+    println("query:", db.query("SELECT id, name, age, score FROM person ORDER BY id"))
+    println("blob:", db.query_row("SELECT photo FROM person WHERE name = ?", ["Bob"]))
+    println("row:", db.query_row("SELECT * FROM person WHERE age > ?", [100]), db.query_row("SELECT name, age FROM person WHERE id = 1"))
+    println("scalar:", db.scalar("SELECT count(*) FROM person"), db.scalar("SELECT name FROM person WHERE id = ?", [2]), db.scalar("SELECT age FROM person WHERE id = 3"), db.scalar("SELECT 1 WHERE 0"))
+    println("types:", db.query_row("SELECT 1 AS i, 2.5 AS f, 'x' AS s, x'00ff' AS b, NULL AS n, length('a' || char(0) || 'b') AS z"))
+    println("bool param:", db.scalar("SELECT ?", [true]), db.scalar("SELECT typeof(?)", [false]))
+    println("update:", db.execute("UPDATE person SET age = age + 1 WHERE age IS NOT NULL"), db.execute("DELETE FROM person WHERE name = 'Cy'"))
+
+    ~ statements
+    let st = db.prepare("INSERT INTO log (msg) VALUES (?)")
+    println("prepared:", st.sql(), st.parameter_count(), st.parameter_names())
+    for const w in ["a", "b", "c"] do: { st.execute([w]) }
+    let q = db.prepare("SELECT msg, rowid FROM log WHERE rowid >= :from ORDER BY rowid")
+    println("names:", q.parameter_names(), q.column_names())
+    q.bind({"from": 2})
+    while q.step() do: { println("step:", q.row(), q.values(), q.column(0), q.column_type(1)) }
+    println("again:", q.query({"from": 1}))
+    q.reset()
+    println(q.step(), q.row())
+    try: { println(db.prepare("SELECT 1").row()) } catch InvalidStateError as e do: { println("InvalidStateError:", e.message) }
+
+    ~ transactions
+    let tx = db.begin()
+    println("in tx:", db.in_transaction(), tx.is_active())
+    tx.execute("INSERT INTO log (msg) VALUES ('t1')")
+    tx.commit()
+    println("committed:", tx.is_active(), db.scalar("SELECT count(*) FROM log"), db.in_transaction())
+    try: { tx.commit() } catch ValueError as e do: { println("ValueError:", e.message) }
+    let tx2 = db.begin(Sqlite.TransactionMode.IMMEDIATE)
+    tx2.execute("INSERT INTO log (msg) VALUES ('t2')")
+    println("inside:", tx2.scalar("SELECT count(*) FROM log"))
+    tx2.rollback()
+    println("rolled back:", db.scalar("SELECT count(*) FROM log"))
+    define function work(const d: Sqlite.Database) -> int: {
+        let t = d.begin()
+        t.execute("INSERT INTO log (msg) VALUES ('lost')")
+        throw ValueError("boom")
+    }
+    try: { work(db) } catch ValueError as e do: { println("early exit:", e.message, db.scalar("SELECT count(*) FROM log"), db.in_transaction()) }
+    define function scoped(const d: Sqlite.Database) -> None: {
+        let t = d.begin()
+        t.execute("INSERT INTO log (msg) VALUES ('scoped')")
+    }
+    scoped(db)
+    println("scope end rolls back:", db.scalar("SELECT count(*) FROM log"), db.in_transaction())
+    let tx3 = db.begin()
+    tx3.execute("INSERT INTO log (msg) VALUES ('closed')")
+    tx3.close()
+    println("close rolls back:", db.scalar("SELECT count(*) FROM log"), tx3.closed())
+    try: { db.begin().execute("BEGIN") } catch ValueError as e do: { println("nested:", e.message) }
+
+    ~ errors
+    try: { db.execute("INSERT INTO person (name) VALUES ('Ann')") } catch ValueError as e do: { println("ValueError:", e.message, db.error_code(), db.error_message()) }
+    try: { db.execute("INSERT INTO person (age) VALUES (1)") } catch ValueError as e do: { println("ValueError:", e.message) }
+    try: { db.query("SELEC 1") } catch ValueError as e do: { println("ValueError:", e.message) }
+    try: { db.query("SELECT * FROM missing_t") } catch ValueError as e do: { println("ValueError:", e.message) }
+    try: { db.execute("SELECT 1; SELECT 2") } catch ValueError as e do: { println("ValueError:", e.message) }
+    println("trailing comment ok:", db.scalar("SELECT 7; -- done"))
+    try: { db.execute("") } catch ValueError as e do: { println("ValueError:", e.message) }
+    try: { db.execute("SELECT ?", []) } catch ValueError as e do: { println("ValueError:", e.message) }
+    try: { db.execute("SELECT 1", [1]) } catch ValueError as e do: { println("ValueError:", e.message) }
+    try: { db.execute("SELECT :a", {"b": 1}) } catch ValueError as e do: { println("ValueError:", e.message) }
+    try: { db.execute("SELECT :a", {"a": 1, "z": 2}) } catch ValueError as e do: { println("ValueError:", e.message) }
+    try: { db.execute("SELECT ?", [[1]]) } catch TypeError as e do: { println("TypeError:", e.message) }
+    try: { db.execute("SELECT ?", [bigint(2) ** 70]) } catch TypeError as e do: { println("TypeError:", e.message) }
+    try: { db.execute("SELECT ?", 5) } catch TypeError as e do: { println("TypeError:", e.message) }
+    try: { Sqlite.Database("/no/such/dir/x.db") } catch IOError as e do: { println("IOError:", e.message) }
+    try: { Sqlite.Database("/no/such/dir/x.db", Sqlite.OpenFlag.READ_ONLY) } catch IOError as e do: { println("IOError:", e.message) }
+    try: { Sqlite.Statement() } catch TypeError as e do: { println("TypeError:", e.message) }
+
+    ~ files, flags, backup, busy
+    Os.Remove("t.db", true)
+    Os.Remove("b.db", true)
+    let f = Sqlite.Database("t.db")
+    f.execute_script("PRAGMA journal_mode = DELETE; CREATE TABLE k (v INTEGER); INSERT INTO k VALUES (1), (2), (3);")
+    println("file:", Os.Exists("t.db"), f.is_readonly())
+    f.backup("b.db")
+    f.close()
+    let ro = Sqlite.Database("b.db", Sqlite.OpenFlag.READ_ONLY)
+    println("read only:", ro.is_readonly(), ro.scalar("SELECT sum(v) FROM k"))
+    try: { ro.execute("INSERT INTO k VALUES (9)") } catch IOError as e do: { println("IOError:", e.message) }
+    let w1 = Sqlite.Database("t.db")
+    w1.busy_timeout(0)
+    let hold = w1.begin(Sqlite.TransactionMode.IMMEDIATE)
+    let w2 = Sqlite.Database("t.db")
+    w2.busy_timeout(0)
+    try: { w2.begin(Sqlite.TransactionMode.IMMEDIATE) } catch TimeoutError as e do: { println("TimeoutError:", e.message) }
+    hold.commit()
+    println("after commit:", w2.begin(Sqlite.TransactionMode.IMMEDIATE).is_active())
+    println("interrupt ok:", w2.interrupt() === None)
+
+    ~ resources
+    let d2 = Sqlite.Database(":memory:")
+    d2.execute("CREATE TABLE x (a)")
+    let s2 = d2.prepare("INSERT INTO x VALUES (?)")
+    let tx4 = d2.begin()
+    s2.execute([1])
+    d2.close()
+    println("closed:", d2.closed(), "| statement:", s2.closed())
+    d2.close()
+    try: { d2.query("SELECT 1") } catch ValueError as e do: { println("ValueError:", e.message) }
+    try: { s2.execute([2]) } catch ValueError as e do: { println("ValueError:", e.message) }
+    try: { tx4.commit() } catch ValueError as e do: { println("ValueError:", e.message) }
+    println("tx after close:", tx4.is_active())
+    s2.close()
+    s2.close()
+    try: { s2.sql() } catch ValueError as e do: { println("ValueError:", e.message) }
+
+    ~ a Statement that outlives its Database by scope
+    define function make() -> Sqlite.Statement: {
+        let dd = Sqlite.Database(":memory:")
+        dd.execute("CREATE TABLE y (a)")
+        dd.execute("INSERT INTO y VALUES (5)")
+        return dd.prepare("SELECT a FROM y")
+    }
+    let orphan = make()
+    println("orphan:", orphan.closed())
+    try: { println(orphan.query()) } catch ValueError as e do: { println("ValueError:", e.message) }
+
+    ~ a Database that dies before its Statement and Transaction (both keep working until released)
+    let keep = []
+    define function fill(@out: list) -> None: {
+        let dd = Sqlite.Database(":memory:")
+        dd.execute("CREATE TABLE y (a)")
+        out.append(dd.prepare("SELECT 1"))
+        out.append(dd.begin())
+    }
+    fill(@keep)
+    println("kept:", length(keep), keep[0].closed(), keep[1].is_active())
+    try: { keep[0].step() } catch ValueError as e do: { println("ValueError:", e.message) }
+    keep.clear()
+    println("done")
+    Os.Remove("t.db", true)
+    Os.Remove("b.db", true)
+}

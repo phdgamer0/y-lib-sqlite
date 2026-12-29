@@ -1,0 +1,18 @@
+1 1 1 2
+1 Ann 30 true
+2 Bob 41 true
+2 2.5 Bob 3.0
+ValueError: Sqlite.Database.scalar_int: the query gave no row, or a NULL
+TypeError: Sqlite.Database.scalar_int: the value is a str, not int
+1
+IndexError: Sqlite.Statement.bind_int: parameter 7 is outside 3 parameter(s)
+KeyError: Sqlite.Statement.bind_int: the statement has no parameter ':nope'
+bytes([1, 2, 3]) 3
+["name", "age"] Ann true
+["name", "age"] Bob true
+1 SELECT name, age FROM person WHERE age >= ? ORDER BY age
+90 60
+ValueError: abort transfer false
+90 60
+Sqlite.Database.execute: UNIQUE constraint failed: person.name (SQLITE_CONSTRAINT, code 19, extended 2067) true
+true true
