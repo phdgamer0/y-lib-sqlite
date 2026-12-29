@@ -4,7 +4,7 @@
  "version": "0.1.0",
  "kind": "cpp",
  "entry": "liby-sqlite.so",
- "abi": 4,
+ "abi": 5,
  "dependencies": {},
  "module": "Sqlite",
  "doc": "SQLite databases: Database, Statement and Transaction objects.",
