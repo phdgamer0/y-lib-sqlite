@@ -1,1 +1,13 @@
-==1280412==ASan runtime does not come first in initial library list; you should either link runtime to your application or manually preload it with LD_PRELOAD.
+1 1 1 2
+1 Ann 30
+2 Bob 41
+Bob
+true 2.5
+["name", "age"] 2 Ann true
+["name", "age"] 2 Bob true
+1 1
+[{"bal" : 90}, {"bal" : 60}]
+ValueError: abort transfer false
+[{"bal" : 90}, {"bal" : 60}]
+Sqlite.Database.execute: UNIQUE constraint failed: person.name (SQLITE_CONSTRAINT, code 19, extended 2067) true
+true true
