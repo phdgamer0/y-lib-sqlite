@@ -304,7 +304,7 @@ void endTx(TxH &t, const char *sql, const std::string &fn, int l, int c) {
 
 extern "C" void YlangLoadModule(std::shared_ptr<Env> env, const std::vector<std::string> &symbols) {
 	Module m(env, symbols, "Sqlite", "SQLite databases: Database, Statement and Transaction objects.");
-	m.version("0.1.0");
+	m.version("0.1.1");
 
 	m.enumeration("OpenFlag", "Flags for Database(path, ...): list the ones you want. Without any: READ_WRITE and CREATE.", {{"READ_ONLY", SQLITE_OPEN_READONLY}, {"READ_WRITE", SQLITE_OPEN_READWRITE}, {"CREATE", SQLITE_OPEN_CREATE}, {"URI", SQLITE_OPEN_URI}, {"MEMORY", SQLITE_OPEN_MEMORY}, {"NO_MUTEX", SQLITE_OPEN_NOMUTEX}, {"FULL_MUTEX", SQLITE_OPEN_FULLMUTEX}, {"NO_FOLLOW", SQLITE_OPEN_NOFOLLOW}});
 	m.enumeration("TransactionMode", "How a transaction takes its lock (Database.begin).", {{"DEFERRED", 0}, {"IMMEDIATE", 1}, {"EXCLUSIVE", 2}});

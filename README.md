@@ -2,7 +2,7 @@
 
 SQLite 3 for y--: `Database`, `Statement` and `Transaction` objects over the system SQLite library (3.35 or newer).
 
-Install: `yenv install sqlite` (needs the SQLite development package: `libsqlite3-dev`, `sqlite-devel`, `sqlite`).
+Install: `yenv install sqlite` (needs the SQLite development package: `libsqlite3-dev`, `sqlite-devel`, `sqlite`). On Windows nothing needs installing: the build downloads the SQLite 3.55.0 amalgamation and links it statically.
 
 - **Database** `Sqlite.Database(path, *flags)`: a file, `":memory:"`, or `""` (temporary). Flags (`Sqlite.OpenFlag`): `READ_ONLY`, `READ_WRITE`, `CREATE`, `URI`, `MEMORY`, `NO_MUTEX`, `FULL_MUTEX`, `NO_FOLLOW`; without flags it is read-write and creates the file.
   `execute(sql, params?) -> int` (rows changed), `query` (list of dicts), `query_row` (dict or None), `scalar`, typed `scalar_int / scalar_float / scalar_str`, `execute_script`, `prepare`, `begin`, `tables`, `backup(path)`, `last_insert_rowid`, `changes`, `busy_timeout`, `interrupt`, `error_code`, `error_message`.
