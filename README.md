@@ -29,3 +29,11 @@ define function main(): {
 ```
 
 Tests: `bash ../y-lib-kit/libtest.sh . ../y---lang`.
+
+## Code of other projects
+
+On Windows, when no SQLite package is installed, the DLL contains SQLite 3.55.0 (the amalgamation), linked statically. On Linux and macOS it links the SQLite of the system and contains none.
+
+- SQLite 3.55.0. Public domain: [SQLite Copyright](https://www.sqlite.org/copyright.html). The file `sqlite3.c` says the same in its header.
+
+CMake downloads it from sqlite.org and checks its SHA-256.
