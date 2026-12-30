@@ -142,6 +142,9 @@ define function main(): {
     try: { keep[0].step() } catch ValueError as e do: { println("ValueError:", e.message) }
     keep.clear()
     println("done")
+    w1.close()
+    w2.close()
+    ro.close()
     Os.Remove("t.db", true)
     Os.Remove("b.db", true)
 }
